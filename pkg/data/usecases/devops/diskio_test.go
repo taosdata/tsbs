@@ -22,7 +22,7 @@ func TestDiskIOMeasurementTick(t *testing.T) {
 	m.Tick(duration)
 	err := testDistributionsAreDifferent(oldVals, m.SubsystemMeasurement, fields)
 	if err != nil {
-		t.Errorf(err.Error())
+		t.Errorf("%s", err.Error())
 	}
 	if got := string(m.serial); got != origSerial {
 		t.Errorf("server name updated unexpectedly: got %s want %s", got, origSerial)
@@ -30,7 +30,7 @@ func TestDiskIOMeasurementTick(t *testing.T) {
 	m.Tick(duration)
 	err = testDistributionsAreDifferent(oldVals, m.SubsystemMeasurement, fields)
 	if err != nil {
-		t.Errorf(err.Error())
+		t.Errorf("%s", err.Error())
 	}
 	if got := string(m.serial); got != origSerial {
 		t.Errorf("server name updated unexpectedly: got %s want %s", got, origSerial)

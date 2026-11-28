@@ -7,7 +7,7 @@ import (
 	"log"
 
 	"github.com/blagojts/viper"
-	"github.com/jackc/pgx/v4"
+	"github.com/jackc/pgx/v5"
 	"github.com/spf13/pflag"
 	"github.com/taosdata/tsbs/internal/utils"
 	"github.com/taosdata/tsbs/load"

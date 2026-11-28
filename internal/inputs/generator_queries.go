@@ -237,7 +237,7 @@ func (g *QueryGenerator) runQueryGeneration(useGen queryUtils.QueryGenerator, fi
 					debugMsg = q.String()
 				}
 
-				_, err = fmt.Fprintf(g.DebugOut, debugMsg+"\n")
+				_, err = fmt.Fprintf(g.DebugOut, "%s\n", debugMsg)
 				if err != nil {
 					return fmt.Errorf(errCouldNotDebugFmt, err)
 				}

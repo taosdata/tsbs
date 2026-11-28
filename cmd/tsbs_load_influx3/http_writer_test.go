@@ -37,7 +37,7 @@ func runHTTPServer(c chan struct{}) {
 			coinflip := atomic.AddInt64(&i, 1)
 			if coinflip%2 == 1 {
 				w.WriteHeader(http.StatusInternalServerError)
-				fmt.Fprintf(w, string(backoffMagicWords1))
+				fmt.Fprintf(w, "%s", backoffMagicWords1)
 			} else {
 				w.WriteHeader(http.StatusNoContent)
 				fmt.Fprintf(w, "")
