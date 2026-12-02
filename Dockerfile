@@ -1,5 +1,5 @@
 # Build stage
-FROM golang:1.25.0-alpine AS builder
+FROM golang:1.27.4-alpine AS builder
 WORKDIR /tsbs
 COPY ./ ./
 RUN apk update && apk add --no-cache git
