@@ -5,6 +5,30 @@ import (
 	"testing"
 )
 
+func TestNormalizeConnectString(t *testing.T) {
+	cases := []struct {
+		desc string
+		in   string
+		want string
+	}{
+		{"unchanged", "sslmode=disable", "sslmode=disable"},
+		{"describe", "sslmode=disable statement_cache_mode=describe",
+			"sslmode=disable default_query_exec_mode=cache_describe"},
+		{"prepare", "statement_cache_mode=prepare sslmode=disable",
+			"default_query_exec_mode=cache_statement sslmode=disable"},
+		{"exec", "statement_cache_mode=exec", "default_query_exec_mode=exec"},
+		{"explicit v5 option wins", "statement_cache_mode=describe default_query_exec_mode=exec",
+			"default_query_exec_mode=exec"},
+		{"unknown legacy value dropped", "statement_cache_mode=wat sslmode=disable",
+			"sslmode=disable"},
+	}
+	for _, c := range cases {
+		if got := NormalizeConnectString(c.in); got != c.want {
+			t.Errorf("%s: got %q want %q", c.desc, got, c.want)
+		}
+	}
+}
+
 func TestGetConnectString(t *testing.T) {
 	wantHost := "localhost"
 	wantDB := "benchmark"
