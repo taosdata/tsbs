@@ -42,30 +42,52 @@ type LoadingOptions struct {
 }
 
 // NormalizeConnectString translates pgx v4-only connection options to their
-// pgx v5 equivalents. pgx v5 no longer consumes statement_cache_mode and
-// would send it to PostgreSQL as a runtime parameter, which the server rejects.
+// pgx v5 equivalents. pgx v5 no longer consumes statement_cache_mode or
+// statement_cache_capacity and would send them to PostgreSQL as runtime
+// parameters, which the server rejects.
 func NormalizeConnectString(s string) string {
-	if !strings.Contains(s, "statement_cache_mode=") {
+	legacyMode := regexp.MustCompile(`(?i)(^|\s)statement_cache_mode\s*=\s*(?:'([^']*)'|"([^"]*)"|([^\s]+))`)
+	legacyCap := regexp.MustCompile(`(?i)(^|\s)statement_cache_capacity\s*=\s*(?:'([^']*)'|"([^"]*)"|([^\s]+))`)
+	if !legacyMode.MatchString(s) && !legacyCap.MatchString(s) {
 		return s
 	}
-	re := regexp.MustCompile(`(^|\s)statement_cache_mode=([^\s]+)`)
-	// An explicit pgx v5 option wins; just drop the legacy one.
-	if regexp.MustCompile(`(^|\s)default_query_exec_mode=`).MatchString(s) {
-		return strings.TrimSpace(re.ReplaceAllString(s, ""))
-	}
-	modes := map[string]string{
-		"prepare":  "cache_statement",
-		"describe": "cache_describe",
-		"exec":     "exec",
-	}
-	out := re.ReplaceAllStringFunc(s, func(m string) string {
-		sub := re.FindStringSubmatch(m)
-		if mode, ok := modes[sub[2]]; ok {
-			return sub[1] + "default_query_exec_mode=" + mode
+	legacyValue := func(m []string) string {
+		for _, i := range []int{2, 3, 4} {
+			if m[i] != "" {
+				return strings.ToLower(strings.TrimSpace(m[i]))
+			}
 		}
-		return "" // unknown legacy value: drop it, keep pgx v5 default
-	})
-	return strings.TrimSpace(out)
+		return ""
+	}
+	mode, capacity := "", ""
+	if m := legacyMode.FindStringSubmatch(s); m != nil {
+		mode = legacyValue(m)
+	}
+	if m := legacyCap.FindStringSubmatch(s); m != nil {
+		capacity = legacyValue(m)
+	}
+	out := strings.TrimSpace(legacyMode.ReplaceAllString(strings.TrimSpace(
+		legacyCap.ReplaceAllString(s, "")), ""))
+	// An explicit pgx v5 option wins; just drop the legacy keys.
+	if regexp.MustCompile(`(?i)(^|\s)default_query_exec_mode\s*=`).MatchString(s) {
+		return out
+	}
+	// capacity=0 disabled the statement cache in pgx v4; cache_statement would
+	// fail at query time in v5, so use the nearest uncached mode.
+	newMode := ""
+	if capacity == "0" {
+		newMode = "describe_exec"
+	} else if mode != "" {
+		newMode = map[string]string{
+			"prepare":  "cache_statement",
+			"describe": "cache_describe",
+			"exec":     "exec",
+		}[mode]
+	}
+	if newMode != "" {
+		out = strings.TrimSpace(out + " default_query_exec_mode=" + newMode)
+	}
+	return out
 }
 
 func (o *LoadingOptions) GetConnectString(dbName string) string {

@@ -66,11 +66,14 @@ in the connection string will be overridden with the values from the flags
 `-db-name`, `-host`, and `-user`, respectively. See the
 [PostgreSQL documentation][conn-str] for more details.
 
-> **pgx v5 migration:** the pgx v4 client option `statement_cache_mode` is no
-> longer understood by pgx v5 and would otherwise be sent to PostgreSQL as an
-> unknown runtime parameter. tsbs translates the legacy values
-> (`describe` → `default_query_exec_mode=cache_describe`,
-> `prepare` → `cache_statement`, `exec` → `exec`); explicit
+> **pgx v5 migration:** the pgx v4 client options `statement_cache_mode` and
+> `statement_cache_capacity` are no longer understood by pgx v5 and would
+> otherwise be sent to PostgreSQL as unknown runtime parameters. tsbs parses
+> the legacy key/value syntax (quoted values and whitespace around `=` are
+> accepted) and translates it:
+> `describe` → `default_query_exec_mode=cache_describe`,
+> `prepare` → `cache_statement`, `exec` → `exec`; `statement_cache_capacity=0`
+> → `describe_exec` (the nearest uncached mode). Explicit
 > `default_query_exec_mode` values take precedence.
 
 #### `-use-hypertable` (type: `boolean`, default: `true`)
