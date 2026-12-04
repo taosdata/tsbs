@@ -58,7 +58,7 @@ func runScan(t *testing.T, b *bytes.Buffer, limit, numQueries uint64, pool *sync
 		for q := range queryChan {
 			err := chk(i, q)
 			if err != nil {
-				t.Fatalf(err.Error())
+				t.Fatalf("%s", err.Error())
 			}
 			i++
 			got++
@@ -103,7 +103,7 @@ func TestScannerLimit(t *testing.T) {
 		}
 	})
 	if err != nil {
-		t.Fatalf(err.Error())
+		t.Fatalf("%s", err.Error())
 	}
 
 	for _, c := range cases {
@@ -127,7 +127,7 @@ func TestScanTimescaleDB(t *testing.T) {
 		return q
 	})
 	if err != nil {
-		t.Fatalf(err.Error())
+		t.Fatalf("%s", err.Error())
 	}
 
 	runScan(t, &b, 0, totalQueries, &TimescaleDBPool, func(i int, q Query) error {

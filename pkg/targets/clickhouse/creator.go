@@ -32,7 +32,7 @@ func (d *dbCreator) DBExists(dbName string) bool {
 
 	sql := fmt.Sprintf("SELECT name, engine FROM system.databases WHERE name = '%s'", dbName)
 	if d.config.Debug > 0 {
-		fmt.Printf(sql)
+		fmt.Printf("%s", sql)
 	}
 	var rows []struct {
 		Name   string `db:"name"`
@@ -101,7 +101,7 @@ func (d *dbCreator) CreateDB(dbName string) error {
 func createTagsTable(conf *ClickhouseConfig, db *sqlx.DB, tagNames, tagTypes []string) {
 	sql := generateTagsTableQuery(tagNames, tagTypes)
 	if conf.Debug > 0 {
-		fmt.Printf(sql)
+		fmt.Printf("%s", sql)
 	}
 	_, err := db.Exec(sql)
 	if err != nil {
@@ -148,7 +148,7 @@ func createMetricsTable(conf *ClickhouseConfig, db *sqlx.DB, tableName string, f
 		tableName,
 		strings.Join(columnsWithType, ","))
 	if conf.Debug > 0 {
-		fmt.Printf(sql)
+		fmt.Printf("%s", sql)
 	}
 	_, err := db.Exec(sql)
 	if err != nil {

@@ -5,6 +5,44 @@ import (
 	"testing"
 )
 
+func TestNormalizeConnectString(t *testing.T) {
+	cases := []struct {
+		desc string
+		in   string
+		want string
+	}{
+		{"unchanged", "sslmode=disable", "sslmode=disable"},
+		{"describe", "sslmode=disable statement_cache_mode=describe",
+			"sslmode=disable default_query_exec_mode=cache_describe"},
+		{"quoted describe", "statement_cache_mode='describe'",
+			"default_query_exec_mode=cache_describe"},
+		{"spaces around equals", "statement_cache_mode = describe",
+			"default_query_exec_mode=cache_describe"},
+		{"quoted and spaces", "statement_cache_mode = 'describe'",
+			"default_query_exec_mode=cache_describe"},
+		{"prepare", "statement_cache_mode=prepare sslmode=disable",
+			"sslmode=disable default_query_exec_mode=cache_statement"},
+		{"exec", "statement_cache_mode=exec", "default_query_exec_mode=exec"},
+		{"capacity zero", "statement_cache_capacity=0",
+			"default_query_exec_mode=describe_exec"},
+		{"capacity zero quoted", "statement_cache_capacity = '0'",
+			"default_query_exec_mode=describe_exec"},
+		{"capacity zero wins over mode", "statement_cache_mode=prepare statement_cache_capacity=0",
+			"default_query_exec_mode=describe_exec"},
+		{"capacity nonzero dropped", "statement_cache_capacity=100 sslmode=disable",
+			"sslmode=disable"},
+		{"explicit v5 option wins", "statement_cache_mode=describe default_query_exec_mode=exec",
+			"default_query_exec_mode=exec"},
+		{"unknown legacy value dropped", "statement_cache_mode=wat sslmode=disable",
+			"sslmode=disable"},
+	}
+	for _, c := range cases {
+		if got := NormalizeConnectString(c.in); got != c.want {
+			t.Errorf("%s: got %q want %q", c.desc, got, c.want)
+		}
+	}
+}
+
 func TestGetConnectString(t *testing.T) {
 	wantHost := "localhost"
 	wantDB := "benchmark"

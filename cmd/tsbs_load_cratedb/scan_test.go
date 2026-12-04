@@ -65,7 +65,7 @@ func TestEventsBatch(t *testing.T) {
 		eb.Append(p)
 	}
 	if eb.Len() != uint(len(points)) {
-		t.Errorf(fmt.Sprintf("eventsBatch must have %d points", len(points)))
+		t.Errorf("eventsBatch must have %d points", len(points))
 	}
 	if len(eb.batches) != 2 {
 		t.Errorf("eventsBatch must have two measurement types")

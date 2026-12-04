@@ -300,7 +300,7 @@ func insertTags(conf *ClickhouseConfig, db *sqlx.DB, startID int, rows [][]strin
 		strings.Join(cols, ","),
 		strings.Repeat(",?", len(cols)))
 	if conf.Debug > 0 {
-		fmt.Printf(sql)
+		fmt.Printf("%s", sql)
 	}
 
 	// In a single transaction insert tags row-by-row

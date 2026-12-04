@@ -41,11 +41,60 @@ type LoadingOptions struct {
 	UseInsert          bool     `yaml:"use-insert" mapstructure:"use-insert"`
 }
 
+// NormalizeConnectString translates pgx v4-only connection options to their
+// pgx v5 equivalents. pgx v5 no longer consumes statement_cache_mode or
+// statement_cache_capacity and would send them to PostgreSQL as runtime
+// parameters, which the server rejects.
+func NormalizeConnectString(s string) string {
+	legacyMode := regexp.MustCompile(`(?i)(^|\s)statement_cache_mode\s*=\s*(?:'([^']*)'|"([^"]*)"|([^\s]+))`)
+	legacyCap := regexp.MustCompile(`(?i)(^|\s)statement_cache_capacity\s*=\s*(?:'([^']*)'|"([^"]*)"|([^\s]+))`)
+	if !legacyMode.MatchString(s) && !legacyCap.MatchString(s) {
+		return s
+	}
+	legacyValue := func(m []string) string {
+		for _, i := range []int{2, 3, 4} {
+			if m[i] != "" {
+				return strings.ToLower(strings.TrimSpace(m[i]))
+			}
+		}
+		return ""
+	}
+	mode, capacity := "", ""
+	if m := legacyMode.FindStringSubmatch(s); m != nil {
+		mode = legacyValue(m)
+	}
+	if m := legacyCap.FindStringSubmatch(s); m != nil {
+		capacity = legacyValue(m)
+	}
+	out := strings.TrimSpace(legacyMode.ReplaceAllString(strings.TrimSpace(
+		legacyCap.ReplaceAllString(s, "")), ""))
+	// An explicit pgx v5 option wins; just drop the legacy keys.
+	if regexp.MustCompile(`(?i)(^|\s)default_query_exec_mode\s*=`).MatchString(s) {
+		return out
+	}
+	// capacity=0 disabled the statement cache in pgx v4; cache_statement would
+	// fail at query time in v5, so use the nearest uncached mode.
+	newMode := ""
+	if capacity == "0" {
+		newMode = "describe_exec"
+	} else if mode != "" {
+		newMode = map[string]string{
+			"prepare":  "cache_statement",
+			"describe": "cache_describe",
+			"exec":     "exec",
+		}[mode]
+	}
+	if newMode != "" {
+		out = strings.TrimSpace(out + " default_query_exec_mode=" + newMode)
+	}
+	return out
+}
+
 func (o *LoadingOptions) GetConnectString(dbName string) string {
 	// User might be passing in host=hostname the connect string out of habit which may override the
 	// multi host configuration. Same for dbname= and user=. This sanitizes that.
 	re := regexp.MustCompile(`(host|dbname|user)=\S*\b`)
-	connectString := strings.TrimSpace(re.ReplaceAllString(o.PostgresConnect, ""))
+	connectString := strings.TrimSpace(re.ReplaceAllString(NormalizeConnectString(o.PostgresConnect), ""))
 	connectString = fmt.Sprintf("host=%s dbname=%s user=%s %s", o.Host, dbName, o.User, connectString)
 
 	// For optional parameters, ensure they exist then interpolate them into the connectString

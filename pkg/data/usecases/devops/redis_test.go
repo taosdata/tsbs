@@ -23,7 +23,7 @@ func TestRedisMeasurementTick(t *testing.T) {
 	m.Tick(duration)
 	err := testDistributionsAreDifferent(oldVals, m.SubsystemMeasurement, fields)
 	if err != nil {
-		t.Errorf(err.Error())
+		t.Errorf("%s", err.Error())
 	}
 	if m.uptime != duration {
 		t.Errorf("uptime did not update correctly: got %v want %v", m.uptime, duration)
@@ -37,7 +37,7 @@ func TestRedisMeasurementTick(t *testing.T) {
 	m.Tick(duration)
 	err = testDistributionsAreDifferent(oldVals, m.SubsystemMeasurement, fields)
 	if err != nil {
-		t.Errorf(err.Error())
+		t.Errorf("%s", err.Error())
 	}
 	if m.uptime != 2*time.Second {
 		t.Errorf("update did not update correctly (2nd tick): got %v want %v", m.uptime, 2*time.Second)
