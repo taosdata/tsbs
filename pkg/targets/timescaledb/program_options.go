@@ -41,43 +41,119 @@ type LoadingOptions struct {
 	UseInsert          bool     `yaml:"use-insert" mapstructure:"use-insert"`
 }
 
-// NormalizeConnectString translates pgx v4-only connection options to their
-// pgx v5 equivalents. pgx v5 no longer consumes statement_cache_mode or
-// statement_cache_capacity and would send them to PostgreSQL as runtime
-// parameters, which the server rejects.
-func NormalizeConnectString(s string) string {
-	legacyMode := regexp.MustCompile(`(?i)(^|\s)statement_cache_mode\s*=\s*(?:'([^']*)'|"([^"]*)"|([^\s]+))`)
-	legacyCap := regexp.MustCompile(`(?i)(^|\s)statement_cache_capacity\s*=\s*(?:'([^']*)'|"([^"]*)"|([^\s]+))`)
-	if !legacyMode.MatchString(s) && !legacyCap.MatchString(s) {
-		return s
+// connectStringPair is one keyword/value pair of a libpq-style connection
+// string. raw keeps the original text so unrelated options round-trip
+// unchanged.
+type connectStringPair struct {
+	key   string
+	value string
+	raw   string
+}
+
+func isConnectStringSpace(c byte) bool {
+	switch c {
+	case ' ', '\t', '\n', '\r', '\v', '\f':
+		return true
 	}
-	legacyValue := func(m []string) string {
-		for _, i := range []int{2, 3, 4} {
-			if m[i] != "" {
-				return strings.ToLower(strings.TrimSpace(m[i]))
-			}
+	return false
+}
+
+// splitConnectString tokenizes a keyword/value connection string following the
+// libpq syntax accepted by pgx: whitespace separates pairs, values may be
+// single quoted with backslash escapes, and whitespace may surround '='. Text
+// that is not a complete pair is kept verbatim as a final token.
+func splitConnectString(s string) []connectStringPair {
+	var pairs []connectStringPair
+	i, n := 0, len(s)
+	for i < n {
+		for i < n && isConnectStringSpace(s[i]) {
+			i++
 		}
-		return ""
+		if i >= n {
+			break
+		}
+		start := i
+		for i < n && s[i] != '=' && !isConnectStringSpace(s[i]) {
+			i++
+		}
+		key := s[start:i]
+		for i < n && isConnectStringSpace(s[i]) {
+			i++
+		}
+		if i >= n || s[i] != '=' {
+			pairs = append(pairs, connectStringPair{raw: s[start:]})
+			return pairs
+		}
+		i++
+		for i < n && isConnectStringSpace(s[i]) {
+			i++
+		}
+		var value string
+		if i < n && s[i] == '\'' {
+			i++
+			var b strings.Builder
+			for i < n {
+				if s[i] == '\\' && i+1 < n {
+					i++
+					b.WriteByte(s[i])
+					i++
+					continue
+				}
+				if s[i] == '\'' {
+					i++
+					break
+				}
+				b.WriteByte(s[i])
+				i++
+			}
+			value = b.String()
+		} else {
+			valueStart := i
+			for i < n && !isConnectStringSpace(s[i]) {
+				i++
+			}
+			value = s[valueStart:i]
+		}
+		pairs = append(pairs, connectStringPair{key: key, value: value, raw: s[start:i]})
 	}
+	return pairs
+}
+
+// NormalizeConnectString translates the pgx v4-only connection option
+// statement_cache_mode to its pgx v5 equivalent. pgx v5 no longer consumes
+// statement_cache_mode and would send it to PostgreSQL as a runtime parameter,
+// which the server rejects. statement_cache_capacity is still consumed by pgx
+// v5 and is preserved unchanged.
+func NormalizeConnectString(s string) string {
 	mode, capacity := "", ""
-	if m := legacyMode.FindStringSubmatch(s); m != nil {
-		mode = legacyValue(m)
+	capacitySet, explicitMode := false, false
+	out := make([]string, 0, 4)
+	for _, pair := range splitConnectString(s) {
+		switch strings.ToLower(pair.key) {
+		case "statement_cache_mode":
+			mode = strings.ToLower(strings.TrimSpace(pair.value))
+			continue
+		case "statement_cache_capacity":
+			capacity, capacitySet = strings.ToLower(strings.TrimSpace(pair.value)), true
+			out = append(out, "statement_cache_capacity="+pair.value)
+			continue
+		case "default_query_exec_mode":
+			explicitMode = true
+		}
+		out = append(out, pair.raw)
 	}
-	if m := legacyCap.FindStringSubmatch(s); m != nil {
-		capacity = legacyValue(m)
+	// An explicit pgx v5 option wins; just drop the legacy mode key.
+	if explicitMode {
+		return strings.Join(out, " ")
 	}
-	out := strings.TrimSpace(legacyMode.ReplaceAllString(strings.TrimSpace(
-		legacyCap.ReplaceAllString(s, "")), ""))
-	// An explicit pgx v5 option wins; just drop the legacy keys.
-	if regexp.MustCompile(`(?i)(^|\s)default_query_exec_mode\s*=`).MatchString(s) {
-		return out
-	}
-	// capacity=0 disabled the statement cache in pgx v4; cache_statement would
-	// fail at query time in v5, so use the nearest uncached mode.
 	newMode := ""
-	if capacity == "0" {
+	switch {
+	case capacitySet && capacity == "0":
+		// capacity=0 disabled the statement cache in pgx v4; pgx v5 also
+		// disables the cache but still defaults to cache_statement, which fails
+		// at query time. Use the nearest uncached mode.
 		newMode = "describe_exec"
-	} else if mode != "" {
+	case mode != "":
 		newMode = map[string]string{
 			"prepare":  "cache_statement",
 			"describe": "cache_describe",
@@ -85,9 +161,9 @@ func NormalizeConnectString(s string) string {
 		}[mode]
 	}
 	if newMode != "" {
-		out = strings.TrimSpace(out + " default_query_exec_mode=" + newMode)
+		out = append(out, "default_query_exec_mode="+newMode)
 	}
-	return out
+	return strings.Join(out, " ")
 }
 
 func (o *LoadingOptions) GetConnectString(dbName string) string {

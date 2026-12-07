@@ -66,15 +66,18 @@ in the connection string will be overridden with the values from the flags
 `-db-name`, `-host`, and `-user`, respectively. See the
 [PostgreSQL documentation][conn-str] for more details.
 
-> **pgx v5 migration:** the pgx v4 client options `statement_cache_mode` and
-> `statement_cache_capacity` are no longer understood by pgx v5 and would
-> otherwise be sent to PostgreSQL as unknown runtime parameters. tsbs parses
-> the legacy key/value syntax (quoted values and whitespace around `=` are
-> accepted) and translates it:
-> `describe` → `default_query_exec_mode=cache_describe`,
-> `prepare` → `cache_statement`, `exec` → `exec`; `statement_cache_capacity=0`
-> → `describe_exec` (the nearest uncached mode). Explicit
-> `default_query_exec_mode` values take precedence.
+> **pgx v5 migration:** `statement_cache_capacity` is still consumed by pgx v5
+> (`ParseConfigWithOptions`, default 512), so tsbs passes it through unchanged
+> and `statement_cache_capacity=0` keeps the statement cache disabled. The pgx
+> v4-only `statement_cache_mode` is no longer understood by pgx v5 and would
+> otherwise be sent to PostgreSQL as an unknown runtime parameter. tsbs parses
+> the keyword/value syntax (single-quoted values and whitespace around `=` are
+> accepted; legacy option names inside quoted values of other parameters are
+> left alone) and translates it: `describe` →
+> `default_query_exec_mode=cache_describe`, `prepare` → `cache_statement`,
+> `exec` → `exec`. When the statement cache is disabled and no explicit
+> `default_query_exec_mode` is given, tsbs adds `describe_exec` (the nearest
+> uncached mode). Explicit `default_query_exec_mode` values take precedence.
 
 #### `-use-hypertable` (type: `boolean`, default: `true`)
 
