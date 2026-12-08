@@ -3,6 +3,7 @@ package timescaledb
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -109,7 +110,15 @@ func splitConnectString(s string) []connectStringPair {
 			value = b.String()
 		} else {
 			valueStart := i
-			for i < n && !isConnectStringSpace(s[i]) {
+			for i < n {
+				if isConnectStringSpace(s[i]) {
+					break
+				}
+				if s[i] == '\\' && i+1 < n {
+					// pgx skips the byte after a backslash, so an escaped space
+					// does not terminate the value.
+					i++
+				}
 				i++
 			}
 			value = s[valueStart:i]
@@ -125,8 +134,9 @@ func splitConnectString(s string) []connectStringPair {
 // which the server rejects. statement_cache_capacity is still consumed by pgx
 // v5 and is preserved unchanged.
 func NormalizeConnectString(s string) string {
-	mode, capacity := "", ""
-	capacitySet, explicitMode := false, false
+	mode := ""
+	capacity, capacitySet := int64(0), false
+	explicitMode := false
 	out := make([]string, 0, 4)
 	for _, pair := range splitConnectString(s) {
 		switch strings.ToLower(pair.key) {
@@ -134,7 +144,12 @@ func NormalizeConnectString(s string) string {
 			mode = strings.ToLower(strings.TrimSpace(pair.value))
 			continue
 		case "statement_cache_capacity":
-			capacity, capacitySet = strings.ToLower(strings.TrimSpace(pair.value)), true
+			// pgx parses the capacity with strconv.ParseInt and only builds the
+			// statement cache when it is greater than zero, so "+0", "00" and
+			// negative values disable caching exactly like "0".
+			if n, err := strconv.ParseInt(strings.TrimSpace(pair.value), 10, 32); err == nil {
+				capacity, capacitySet = n, true
+			}
 			out = append(out, "statement_cache_capacity="+pair.value)
 			continue
 		case "default_query_exec_mode":
@@ -148,10 +163,10 @@ func NormalizeConnectString(s string) string {
 	}
 	newMode := ""
 	switch {
-	case capacitySet && capacity == "0":
-		// capacity=0 disabled the statement cache in pgx v4; pgx v5 also
-		// disables the cache but still defaults to cache_statement, which fails
-		// at query time. Use the nearest uncached mode.
+	case capacitySet && capacity <= 0:
+		// A non-positive capacity disabled the statement cache in pgx v4; pgx
+		// v5 also disables the cache but still defaults to cache_statement,
+		// which fails at query time. Use the nearest uncached mode.
 		newMode = "describe_exec"
 	case mode != "":
 		newMode = map[string]string{
