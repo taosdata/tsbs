@@ -78,9 +78,14 @@ in the connection string will be overridden with the values from the flags
 > names inside the value of another parameter are
 > left alone) and translates it: `describe` →
 > `default_query_exec_mode=cache_describe`, `prepare` → `cache_statement`,
-> `exec` → `exec`. When the statement cache is disabled and no explicit
-> `default_query_exec_mode` is given, tsbs adds `describe_exec` (the nearest
-> uncached mode). Explicit `default_query_exec_mode` values take precedence.
+> `exec` → `exec`. pgx v4 sized its describe cache with
+> `statement_cache_capacity`, while pgx v5's `cache_describe` reads
+> `description_cache_capacity` (default 512), so an automatically migrated
+> `describe` configuration carries a positive legacy capacity over to
+> `description_cache_capacity` unless one is already set. When the statement
+> cache is disabled and no explicit `default_query_exec_mode` is given, tsbs
+> adds `describe_exec` (the nearest uncached mode). Explicit
+> `default_query_exec_mode` values take precedence.
 
 #### `-use-hypertable` (type: `boolean`, default: `true`)
 
