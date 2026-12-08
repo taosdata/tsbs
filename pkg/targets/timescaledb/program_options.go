@@ -133,11 +133,20 @@ func splitConnectString(s string) []connectStringPair {
 // statement_cache_mode and would send it to PostgreSQL as a runtime parameter,
 // which the server rejects. statement_cache_capacity is still consumed by pgx
 // v5 and is preserved unchanged.
+//
+// pgx v4 sized its single statement cache with statement_cache_capacity, which
+// in describe mode was the description cache. pgx v5 splits the capacity in
+// two: statement_cache_capacity only sizes the statement cache, while
+// cache_describe reads description_cache_capacity (default 512). Therefore an
+// automatically migrated describe configuration carries its legacy positive
+// capacity over to description_cache_capacity, unless one is already set, so
+// the effective description cache size does not silently change.
 func NormalizeConnectString(s string) string {
 	mode := ""
 	capacity, capacitySet := int64(0), false
 	explicitMode := false
-	out := make([]string, 0, 4)
+	descriptionCapacitySet := false
+	out := make([]string, 0, 5)
 	for _, pair := range splitConnectString(s) {
 		switch strings.ToLower(pair.key) {
 		case "statement_cache_mode":
@@ -152,6 +161,9 @@ func NormalizeConnectString(s string) string {
 			}
 			out = append(out, "statement_cache_capacity="+pair.value)
 			continue
+		case "description_cache_capacity":
+			// An explicit pgx v5 capacity is authoritative; keep it verbatim.
+			descriptionCapacitySet = true
 		case "default_query_exec_mode":
 			explicitMode = true
 		}
@@ -177,6 +189,12 @@ func NormalizeConnectString(s string) string {
 	}
 	if newMode != "" {
 		out = append(out, "default_query_exec_mode="+newMode)
+	}
+	// In pgx v4 statement_cache_capacity also sized the describe cache. When a
+	// describe mode is migrated and no pgx v5 description capacity was given,
+	// keep the effective cache size by translating the legacy positive value.
+	if newMode == "cache_describe" && capacitySet && capacity > 0 && !descriptionCapacitySet {
+		out = append(out, "description_cache_capacity="+strconv.FormatInt(capacity, 10))
 	}
 	return strings.Join(out, " ")
 }
