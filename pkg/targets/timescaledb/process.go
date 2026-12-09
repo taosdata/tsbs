@@ -15,8 +15,8 @@ import (
 
 	"github.com/taosdata/tsbs/pkg/targets"
 
-	"github.com/jackc/pgx/v4"
-	"github.com/jackc/pgx/v4/stdlib"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/lib/pq"
 )
 
@@ -249,8 +249,18 @@ func (p *processor) processCSI(hypertable string, rows []*insertData) uint64 {
 	} else {
 		if !p.opts.UseInsert {
 			rows := pgx.CopyFromRows(dataRows)
-			inserted, err := p._pgxConn.CopyFrom(context.Background(), pgx.Identifier{hypertable}, cols, rows)
-
+			var inserted int64
+			// The raw *pgx.Conn is only valid for the duration of the Raw
+			// callback, so run CopyFrom inside it.
+			err := p._sqlConn.Raw(func(driverConn any) error {
+				conn, ok := driverConn.(*stdlib.Conn)
+				if !ok {
+					return fmt.Errorf("unexpected driver connection type %T", driverConn)
+				}
+				var copyErr error
+				inserted, copyErr = conn.Conn().CopyFrom(context.Background(), pgx.Identifier{hypertable}, cols, rows)
+				return copyErr
+			})
 			if err != nil {
 				panic(err)
 			}
@@ -297,8 +307,8 @@ func newProcessor(opts *LoadingOptions, driver, dbName string) *processor {
 
 type processor struct {
 	_db      *sql.DB
+	_sqlConn *sql.Conn
 	_csi     *syncCSI
-	_pgxConn *pgx.Conn
 	opts     *LoadingOptions
 	driver   string
 	dbName   string
@@ -346,11 +356,11 @@ func (p *processor) Init(_ int, doLoad, hashWorkers bool) {
 		p._csi = globalSyncCSI
 	}
 	if !p.opts.ForceTextFormat {
-		conn, err := stdlib.AcquireConn(p._db)
+		sqlConn, err := p._db.Conn(context.Background())
 		if err != nil {
 			panic(err)
 		}
-		p._pgxConn = conn
+		p._sqlConn = sqlConn
 	}
 	p.loadExistingTagsInCache(p._db)
 }
@@ -370,14 +380,15 @@ func (p *processor) loadExistingTagsInCache(db *sql.DB) {
 }
 
 func (p *processor) Close(doLoad bool) {
-	if doLoad {
-		p._db.Close()
-	}
-	if p._pgxConn != nil {
-		err := stdlib.ReleaseConn(p._db, p._pgxConn)
+	if p._sqlConn != nil {
+		err := p._sqlConn.Close()
 		if err != nil {
 			panic(err)
 		}
+		p._sqlConn = nil
+	}
+	if doLoad {
+		p._db.Close()
 	}
 }
 

@@ -32,7 +32,7 @@ func TestMemMeasurementTick(t *testing.T) {
 	m.Tick(duration)
 	err := testDistributionsAreDifferent(oldVals, m.SubsystemMeasurement, fields)
 	if err != nil {
-		t.Errorf(err.Error())
+		t.Errorf("%s", err.Error())
 	}
 	if got := m.bytesTotal; got != oldTotal {
 		t.Errorf("total bytes unexpectedly changed: got %d want %d", got, oldTotal)
@@ -40,7 +40,7 @@ func TestMemMeasurementTick(t *testing.T) {
 	m.Tick(duration)
 	err = testDistributionsAreDifferent(oldVals, m.SubsystemMeasurement, fields)
 	if err != nil {
-		t.Errorf(err.Error())
+		t.Errorf("%s", err.Error())
 	}
 	if got := m.bytesTotal; got != oldTotal {
 		t.Errorf("total bytes unexpectedly changed: got %d want %d", got, oldTotal)

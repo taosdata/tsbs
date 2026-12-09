@@ -42,7 +42,7 @@ func TestDiskMeasurementTick(t *testing.T) {
 	m.Tick(duration)
 	err := testDistributionsAreDifferent(oldVals, m.SubsystemMeasurement, fields)
 	if err != nil {
-		t.Errorf(err.Error())
+		t.Errorf("%s", err.Error())
 	}
 	if got := string(m.path); got != origPath {
 		t.Errorf("disk path tag is incorrect: got %s want %s", got, origPath)
@@ -54,7 +54,7 @@ func TestDiskMeasurementTick(t *testing.T) {
 	m.Tick(duration)
 	err = testDistributionsAreDifferent(oldVals, m.SubsystemMeasurement, fields)
 	if err != nil {
-		t.Errorf(err.Error())
+		t.Errorf("%s", err.Error())
 	}
 	if got := string(m.path); got != origPath {
 		t.Errorf("disk path tag is incorrect: got %s want %s", got, origPath)

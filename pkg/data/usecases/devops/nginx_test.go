@@ -23,7 +23,7 @@ func TestNginxMeasurementTick(t *testing.T) {
 	m.Tick(duration)
 	err := testDistributionsAreDifferent(oldVals, m.SubsystemMeasurement, fields)
 	if err != nil {
-		t.Errorf(err.Error())
+		t.Errorf("%s", err.Error())
 	}
 	if got := string(m.serverName); got != origName {
 		t.Errorf("server name updated unexpectedly: got %s want %s", got, origName)
@@ -34,7 +34,7 @@ func TestNginxMeasurementTick(t *testing.T) {
 	m.Tick(duration)
 	err = testDistributionsAreDifferent(oldVals, m.SubsystemMeasurement, fields)
 	if err != nil {
-		t.Errorf(err.Error())
+		t.Errorf("%s", err.Error())
 	}
 	if got := string(m.serverName); got != origName {
 		t.Errorf("server name updated unexpectedly: got %s want %s", got, origName)

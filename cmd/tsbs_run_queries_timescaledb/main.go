@@ -14,12 +14,13 @@ import (
 	"time"
 
 	"github.com/blagojts/viper"
-	_ "github.com/jackc/pgx/v4/stdlib"
+	_ "github.com/jackc/pgx/v5/stdlib"
 	_ "github.com/lib/pq"
 	"github.com/pkg/errors"
 	"github.com/spf13/pflag"
 	"github.com/taosdata/tsbs/internal/utils"
 	"github.com/taosdata/tsbs/pkg/query"
+	"github.com/taosdata/tsbs/pkg/targets/timescaledb"
 )
 
 const pgxDriver = "pgx" // default driver
@@ -108,7 +109,7 @@ func getConnectString(workerNumber int) string {
 	// User might be passing in host=hostname the connect string out of habit which may override the
 	// multi host configuration. Same for dbname= and user=. This sanitizes that.
 	re := regexp.MustCompile(`(host|dbname|user)=\S*\b`)
-	connectString := re.ReplaceAllString(postgresConnect, "")
+	connectString := re.ReplaceAllString(timescaledb.NormalizeConnectString(postgresConnect), "")
 
 	// Round robin the host/worker assignment by assigning a host based on workerNumber % totalNumberOfHosts
 	host := hostList[workerNumber%len(hostList)]

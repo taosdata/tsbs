@@ -11,6 +11,15 @@ parse_ini ${cfgfile}
 
 log_info "Install path: ${installPath}"
 
+# Keep in sync with Dockerfile / .github/workflows/go.yml (Go 1.27.4) and
+# the `go 1.25.0` minimum in go.mod. Go < 1.25 cannot parse the godebug line.
+required_version="1.27.4"
+
+function version_ge {
+  # sort -V gives numeric-aware ordering: version_ge 1.27.4 1.9 -> true
+  [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n1)" = "$2" ]
+}
+
 function set_go_proxy {
   curl --max-time 10 --silent --head https://proxy.golang.org | grep "HTTP/2 200"
   if [ $? -ne 0 ]; then
@@ -32,17 +41,16 @@ function check_go_version {
   else
       log_info "Go is already installed. Version: $go_version"
       installed_version=$(echo "$go_version" | awk '{print $3}' | sed 's/go//')
-      required_version="1.17"
 
-      if [[ "$installed_version" < "$required_version" ]]; then
+      if ! version_ge "$installed_version" "$required_version"; then
           log_error "Installed Go version ($installed_version) is less than the required version ($required_version)."
           log_error "Please uninstall the existing Go version and remove Go environment variables before proceeding."
           exit 1
       else
-          log_info "Installed Go version ($installed_version) meets the requirement. No need to reinstall." 
+          log_info "Installed Go version ($installed_version) meets the requirement. No need to reinstall."
           return 0
       fi
-  fi 
+  fi
 }
 
 # install go env
@@ -55,9 +63,10 @@ function install_go_env {
       return 0
   fi
 
-  version="1.17.13"
+  version="${required_version}"
   go_tar="go${version}.linux-amd64.tar.gz"
-  expected_md5="480e02c8c6b425105757282c80b5c9e1"
+  # Official checksum: https://go.dev/dl/?mode=json (go1.27.4 linux/amd64)
+  expected_sha256="7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840"
 
   log_debug "Installing Go version ${version}"
 
@@ -68,21 +77,21 @@ function install_go_env {
     apt install wget curl -y
   else
     log_error "OS type not supported"
-  fi    
+  fi
 
   if [ ! -f "${go_tar}"  ] ;then
       wget -q https://golang.google.cn/dl/${go_tar} || { log_error "Failed to download ${go_tar}"; exit 1; }
-  fi 
+  fi
 
-  # 计算文件的实际 MD5 值
-  actual_md5=$(md5sum "${go_tar}" | awk '{print $1}')
+  # 计算文件的实际 SHA256 值
+  actual_sha256=$(sha256sum "${go_tar}" | awk '{print $1}')
 
-  # 比较实际 MD5 值和预期 MD5 值
-  if [[ "$actual_md5" != "$expected_md5" ]]; then
-      log_error "MD5 check error! Actual MD5: $actual_md5, Expected MD5: $expected_md5"
-      exit 1  
+  # 比较实际 SHA256 值和预期 SHA256 值
+  if [[ "$actual_sha256" != "$expected_sha256" ]]; then
+      log_error "SHA256 check error! Actual SHA256: $actual_sha256, Expected SHA256: $expected_sha256"
+      exit 1
   else
-      log_debug "MD5 check successful, MD5 values match."
+      log_debug "SHA256 check successful, checksums match."
   fi
 
   tar -xf "${go_tar}" || { log_error "Failed to extract ${go_tar}"; exit 1; }
@@ -118,10 +127,23 @@ function install_go_env {
   log_info "Go environment setup complete"
 }
 
-# compile tsbs 
+# compile one tsbs command; any failure aborts the whole installation
+function build_tsbs_binary {
+  local dir=$1
+  local bin=$2
+  mkdir -p "${GOPATH}/bin" || exit 1
+  ( cd "${installPath}/tsbs/cmd/${dir}" && go build && cp "${bin}" "${GOPATH}/bin/" ) \
+    || { log_error "Failed to build ${bin}"; exit 1; }
+}
+
+# compile tsbs
 function install_tsbs {
   log_info "============= Installing TSBS ============="
   log_info "Install path: ${installPath}, operation mode: ${operation_mode}, query formats: ${query_formats}, load formats: ${load_formats}"
+  if ! command -v go >/dev/null 2>&1; then
+      log_error "Go is not available. Run install_go_env first."
+      exit 1
+  fi
   GOPATH=$(go env GOPATH)
   if [[ -z ${GOPATH} ]];then
       GOROOT=${installPath}/go
@@ -156,27 +178,27 @@ function install_tsbs {
   log_debug "Building TSBS binaries"
   [ -d "${GOPATH}/bin" ] || mkdir -p ${GOPATH}/bin/
 
-  cd ${installPath}/tsbs/cmd/tsbs_generate_data/  &&  go build && cp tsbs_generate_data ${GOPATH}/bin/
-  cd ${installPath}/tsbs/cmd/tsbs_generate_queries/  && go build && cp tsbs_generate_queries  ${GOPATH}/bin/
- 
+  build_tsbs_binary tsbs_generate_data tsbs_generate_data
+  build_tsbs_binary tsbs_generate_queries tsbs_generate_queries
+
   db_list=$(get_db_set "${operation_mode}" "${query_formats}" "${load_formats}")
   for db in $db_list; do
     log_debug "Building TSBS binaries for $db"
     if [[ "$db" == "TDengine" ]]; then
-        cd ${installPath}/tsbs/cmd/tsbs_load_tdengine/  && go build && cp tsbs_load_tdengine  ${GOPATH}/bin/
-        cd ${installPath}/tsbs/cmd/tsbs_run_queries_tdengine/  && go build && cp tsbs_run_queries_tdengine  ${GOPATH}/bin/
+        build_tsbs_binary tsbs_load_tdengine tsbs_load_tdengine
+        build_tsbs_binary tsbs_run_queries_tdengine tsbs_run_queries_tdengine
     elif [[ "$db" == "TDengineStmt2" ]]; then
-        cd ${installPath}/tsbs/cmd/tsbs_load_tdenginestmt2/  && go build && cp tsbs_load_tdenginestmt2  ${GOPATH}/bin/
-        cd ${installPath}/tsbs/cmd/tsbs_run_queries_tdengine/  && go build && cp tsbs_run_queries_tdengine  ${GOPATH}/bin/
+        build_tsbs_binary tsbs_load_tdenginestmt2 tsbs_load_tdenginestmt2
+        build_tsbs_binary tsbs_run_queries_tdengine tsbs_run_queries_tdengine
     elif [[ "$db" == "influx" ]]; then
-        cd ${installPath}/tsbs/cmd/tsbs_load_influx/  &&  go build && cp tsbs_load_influx ${GOPATH}/bin/
-        cd ${installPath}/tsbs/cmd/tsbs_run_queries_influx/  &&  go build && cp tsbs_run_queries_influx ${GOPATH}/bin/
+        build_tsbs_binary tsbs_load_influx tsbs_load_influx
+        build_tsbs_binary tsbs_run_queries_influx tsbs_run_queries_influx
     elif [[ "$db" == "influx3" ]]; then
-        cd ${installPath}/tsbs/cmd/tsbs_load_influx3/  &&  go build && cp tsbs_load_influx3 ${GOPATH}/bin/
-        cd ${installPath}/tsbs/cmd/tsbs_run_queries_influx3/  &&  go build && cp tsbs_run_queries_influx3 ${GOPATH}/bin/
+        build_tsbs_binary tsbs_load_influx3 tsbs_load_influx3
+        build_tsbs_binary tsbs_run_queries_influx3 tsbs_run_queries_influx3
     elif [[ "$db" == "timescaledb" ]]; then
-        cd ${installPath}/tsbs/cmd/tsbs_load_timescaledb/  &&  go build && cp tsbs_load_timescaledb ${GOPATH}/bin/
-        cd ${installPath}/tsbs/cmd/tsbs_run_queries_timescaledb/  &&  go build && cp tsbs_run_queries_timescaledb ${GOPATH}/bin/
+        build_tsbs_binary tsbs_load_timescaledb tsbs_load_timescaledb
+        build_tsbs_binary tsbs_run_queries_timescaledb tsbs_run_queries_timescaledb
     fi
   done
 

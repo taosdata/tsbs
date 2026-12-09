@@ -22,7 +22,7 @@ func TestKernelMeasurementTick(t *testing.T) {
 	m.Tick(duration)
 	err := testDistributionsAreDifferent(oldVals, m.SubsystemMeasurement, fields)
 	if err != nil {
-		t.Errorf(err.Error())
+		t.Errorf("%s", err.Error())
 	}
 	if got := m.bootTime; got != bootTime {
 		t.Errorf("boot time changed unexpectedly: got %d", got)
@@ -30,7 +30,7 @@ func TestKernelMeasurementTick(t *testing.T) {
 	m.Tick(duration)
 	err = testDistributionsAreDifferent(oldVals, m.SubsystemMeasurement, fields)
 	if err != nil {
-		t.Errorf(err.Error())
+		t.Errorf("%s", err.Error())
 	}
 	if got := m.bootTime; got != bootTime {
 		t.Errorf("boot time changed unexpectedly: got %d", got)

@@ -66,6 +66,27 @@ in the connection string will be overridden with the values from the flags
 `-db-name`, `-host`, and `-user`, respectively. See the
 [PostgreSQL documentation][conn-str] for more details.
 
+> **pgx v5 migration:** `statement_cache_capacity` is still consumed by pgx v5
+> (`ParseConfigWithOptions`, default 512), so tsbs passes it through unchanged
+> and a non-positive capacity (`0`, `+0`, `00`, negative) keeps the statement
+> cache disabled, just as pgx parses it with `strconv.ParseInt` and only builds
+> the cache above zero. The pgx
+> v4-only `statement_cache_mode` is no longer understood by pgx v5 and would
+> otherwise be sent to PostgreSQL as an unknown runtime parameter. tsbs parses
+> the keyword/value syntax (single-quoted values, backslash escapes in quoted
+> and unquoted values, and whitespace around `=` are accepted; legacy option
+> names inside the value of another parameter are
+> left alone) and translates it: `describe` →
+> `default_query_exec_mode=cache_describe`, `prepare` → `cache_statement`,
+> `exec` → `exec`. pgx v4 sized its describe cache with
+> `statement_cache_capacity`, while pgx v5's `cache_describe` reads
+> `description_cache_capacity` (default 512), so an automatically migrated
+> `describe` configuration carries a positive legacy capacity over to
+> `description_cache_capacity` unless one is already set. When the statement
+> cache is disabled and no explicit `default_query_exec_mode` is given, tsbs
+> adds `describe_exec` (the nearest uncached mode). Explicit
+> `default_query_exec_mode` values take precedence.
+
 #### `-use-hypertable` (type: `boolean`, default: `true`)
 
 Whether to actually use TimescaleDB's hypertable for storing data. Set to
